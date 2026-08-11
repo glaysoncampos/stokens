@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#2563eb">
+    <title>Simulador de IA: Tokens e Janela de Contexto</title>
+    <style>
+        :root {
+            --bg: #f4f7fc;
+            --panel: #ffffff;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --blue: #2563eb;
+            --blue-light: #38bdf8;
+            --yellow: #f59e0b;
+            --red: #dc2626;
+            --green: #059669;
+            --slate: #94a3b8;
+            --soft: #f8fafc;
+            --out-bg: #eef2f6;
+            --radius: 22px;
+            --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        }
+
+        * { box-sizing: border-box; }
+        html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Segoe UI", Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            padding: 20px;
+        }
+
+        button, textarea, input { font: inherit; }
+        button { touch-action: manipulation; }
+        .container { width: min(1180px, 100%); margin: 0 auto; }
+
+        .hero {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #2563eb 100%);
+            color: white;
+            border-radius: 28px;
+            padding: 28px;
+            box-shadow: var(--shadow);
+            margin-bottom: 22px;
+        }
+        .hero h1 { margin: 0 0 8px; font-size: clamp(1.75rem, 4vw, 2.55rem); line-height: 1.1; }
+        .hero p { margin: 0; max-width: 900px; color: #dbeafe; line-height: 1.6; }
+        .lesson-chip {
+            display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 8px 12px;
+            border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
+            font-size: 0.88rem; font-weight: 700;
+        }
+
+        .panel {
+            background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+            box-shadow: var(--shadow); padding: 22px;
+        }
+        .context-panel, .chat-panel { margin-bottom: 22px; }
+        .panel h2 { margin: 0 0 8px; font-size: 1.25rem; }
+        .panel p { margin: 0; color: #475569; line-height: 1.55; }
+
+        .context-bar-container {
+            height: 30px; margin: 18px 0 10px; background: #e2e8f0; border-radius: 999px;
+            overflow: hidden; box-shadow: inset 0 1px 3px rgba(15,23,42,0.08);
+        }
+        .context-bar {
+            width: 0%; height: 100%; background: linear-gradient(90deg, var(--blue), var(--blue-light));
+            border-radius: 999px; transition: width 0.28s ease, background 0.28s ease;
+        }
+        .context-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+        .stat { background: var(--soft); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; }
+        .stat span { display: block; color: var(--muted); font-size: 0.78rem; margin-bottom: 3px; }
+        .stat strong { font-size: 1.02rem; }
+
+        .notice {
+            margin-top: 16px; border-radius: 16px; padding: 13px 15px; display: flex; gap: 10px;
+            align-items: flex-start; line-height: 1.45;
+        }
+        .notice.warning { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
+        .notice.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+        .notice.danger { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+        .hidden { display: none !important; }
+
+        .chat-help { margin-top: 8px !important; font-size: 0.86rem; color: var(--muted) !important; }
+        .chat-history {
+            margin-top: 14px; min-height: 250px; max-height: 420px; overflow-y: auto; background: var(--soft);
+            border: 1px solid var(--border); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 14px;
+        }
+        .message { max-width: 86%; display: flex; flex-direction: column; gap: 5px; }
+        .message.user { align-self: flex-end; }
+        .message.assistant { align-self: flex-start; }
+        .bubble { padding: 12px 16px; border-radius: 18px; line-height: 1.5; word-break: break-word; white-space: pre-wrap; }
+        .message.user.in-context .bubble { background: var(--blue); color: white; border-bottom-right-radius: 5px; }
+        .message.assistant.in-context .bubble { background: white; border: 1px solid var(--border); color: var(--text); border-bottom-left-radius: 5px; }
+        .message.out-context { opacity: 0.58; filter: grayscale(0.85); }
+        .message.out-context .bubble { background: var(--out-bg); color: #475569; border: 1px dashed var(--slate); }
+        .message-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 0 6px; font-size: 0.72rem; color: var(--muted); }
+        .message.user .message-meta { justify-content: flex-end; }
+        .context-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 999px; font-weight: 800; letter-spacing: 0.02em; }
+        .context-tag.in { background: #dcfce7; color: #166534; }
+        .context-tag.out { background: #e2e8f0; color: #475569; }
+
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        textarea {
+            width: 100%; min-height: 130px; margin-top: 14px; padding: 15px 16px; border-radius: 16px;
+            border: 1.5px solid #cbd5e1; resize: vertical; outline: none; background: white; color: var(--text); line-height: 1.5;
+        }
+        textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+        .token-info {
+            display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 10px 0 14px;
+            padding: 9px 12px; border-radius: 14px; background: var(--soft); border: 1px solid var(--border); font-size: 0.9rem;
+        }
+        .token-info .note { color: var(--muted); font-size: 0.8rem; text-align: right; }
+        .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        button {
+            min-height: 48px; border: none; border-radius: 14px; padding: 12px 15px; cursor: pointer;
+            font-weight: 800; transition: transform 0.12s ease, background 0.2s ease, border-color 0.2s ease;
+        }
+        button:active { transform: scale(0.985); }
+        button.primary { background: var(--blue); color: white; }
+        button.primary:hover { background: #1d4ed8; }
+        button.secondary { background: white; color: var(--text); border: 1.5px solid #cbd5e1; }
+        button.secondary:hover { background: var(--soft); }
+
+        .ai-response {
+            margin-top: 14px; min-height: 130px; padding: 15px 16px; border-radius: 16px; background: var(--soft);
+            border: 1px dashed var(--slate); line-height: 1.6; white-space: pre-wrap;
+        }
+        .mode-box { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: #f8fafc; border: 1px solid var(--border); }
+        .mode-box label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; line-height: 1.4; }
+        .mode-box input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--red); flex: 0 0 auto; }
+        .mode-title { display: block; font-weight: 800; margin-bottom: 2px; }
+        .mode-description { color: var(--muted); font-size: 0.82rem; }
+
+        .lesson { margin-top: 22px; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: var(--radius); padding: 20px; }
+        .lesson h3 { margin: 0 0 10px; color: #312e81; }
+        .lesson p { margin: 0; color: #3730a3; line-height: 1.6; }
+        .lesson strong { color: #1e1b4b; }
+
+        @media (max-width: 820px) {
+            body { padding: 12px; }
+            .hero { padding: 22px 18px; border-radius: 22px; }
+            .panel { padding: 18px; }
+            .grid { grid-template-columns: 1fr; }
+            .context-stats { grid-template-columns: 1fr; }
+            .chat-history { max-height: 360px; }
+        }
+        @media (max-width: 520px) {
+            .buttons { grid-template-columns: 1fr; }
+            .message { max-width: 94%; }
+            .token-info { align-items: flex-start; flex-direction: column; }
+            .token-info .note { text-align: left; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <section class="hero">
+            <h1>🧠 Simulador de IA: Tokens e Janela de Contexto</h1>
+            <p>Veja como uma janela de contexto limitada guarda apenas parte da conversa. Quando informações antigas ficam fora da janela, o modelo deixa de ter acesso a elas.</p>
+            <div class="lesson-chip">Simulação educacional: 200 tokens simulados</div>
+        </section>
+
+        <section class="panel context-panel">
+            <h2>📊 Janela de Contexto</h2>
+            <p>Usuário, assistente e instruções do sistema ocupam espaço na janela. Nesta demonstração, cada palavra conta como aproximadamente 1 token simulado. Em modelos reais, a tokenização é mais complexa.</p>
+            <div class="context-bar-container" aria-label="Uso da janela de contexto">
+                <div class="context-bar" id="contextBarFill"></div>
+            </div>
+            <div class="context-stats">
+                <div class="stat"><span>Em uso</span><strong><span id="contextUsed">0</span> / <span id="contextMax">200</span></strong></div>
+                <div class="stat"><span>Disponíveis</span><strong id="contextRemaining">200</strong></div>
+                <div class="stat"><span>Sistema</span><strong><span id="systemTokens">8</span> tokens simulados</strong></div>
+            </div>
+            <div id="truncationWarning" class="notice warning hidden" role="status">
+                <span>⚠️</span>
+                <span><strong>Perda de contexto:</strong> mensagens antigas ficaram fora da janela. Elas continuam visíveis no histórico, mas a IA simulada não pode mais usá-las.</span>
+            </div>
+        </section>
+
+        <section class="panel chat-panel">
+            <h2>💬 Histórico da conversa</h2>
+            <p>Mensagens coloridas estão dentro da janela. Mensagens acinzentadas continuam no histórico apenas para você enxergar o que a IA já não consegue acessar.</p>
+            <div id="chatHistory" class="chat-history" aria-live="polite"></div>
+            <p class="chat-help">Dica para a aula: informe seu nome e uma cor favorita. Depois converse até a barra encher e pergunte novamente.</p>
+        </section>
+
+        <section class="grid">
+            <div class="panel">
+                <h2>📝 Entrada</h2>
+                <p>Digite uma mensagem. Entrada e saída consomem tokens, e qualquer uma delas pode ser maior, dependendo do conteúdo.</p>
+                <textarea id="userInput" aria-label="Mensagem do usuário" placeholder="Exemplo: Meu nome é Lucas e minha cor favorita é azul.">Meu nome é Lucas e minha cor favorita é azul.</textarea>
+                <div class="token-info">
+                    <span>🔤 Tokens simulados da entrada: <strong id="inputTokenCount">0</strong></span>
+                    <span class="note">Nesta demonstração, 1 palavra ≈ 1 token</span>
+                </div>
+                <div class="buttons">
+                    <button id="sendBtn" class="primary" type="button">📨 Enviar mensagem</button>
+                    <button id="resetBtn" class="secondary" type="button">🔄 Reiniciar conversa</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>🤖 Saída</h2>
+                <p>A resposta também ocupa a janela de contexto. Neste simulador, algumas respostas são propositalmente mais longas para tornar o consumo visível.</p>
+                <div id="lastAIResponse" class="ai-response">👋 Envie uma mensagem para começar.</div>
+                <div class="token-info">
+                    <span>📈 Tokens simulados da resposta: <strong id="outputTokenCount">0</strong></span>
+                    <span class="note">O tamanho varia conforme a resposta</span>
+                </div>
+                <div class="mode-box">
+                    <label>
+                        <input id="hallucinationMode" type="checkbox">
+                        <span>
+                            <span class="mode-title">Ativar simulação de alucinação após perda de contexto</span>
+                            <span class="mode-description">Desativado: a IA admite que não sabe. Ativado: a IA pode inventar uma resposta e o sistema identifica explicitamente que isso é uma simulação.</span>
+                        </span>
+                    </label>
+                </div>
+                <div id="contextLossAlert" class="notice info hidden" role="status">
+                    <span>ℹ️</span>
+                    <span><strong>Perda de contexto:</strong> a informação solicitada existia antes, mas já está fora da janela. A IA respondeu com cautela e não inventou.</span>
+                </div>
+                <div id="hallucinationAlert" class="notice danger hidden" role="status">
+                    <span>🚨</span>
+                    <span><strong>Simulação de alucinação:</strong> a informação correta estava fora da janela e a IA inventou uma resposta.</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="lesson">
+            <h3>🎓 O que este exercício demonstra?</h3>
+            <p><strong>Perda de contexto</strong> significa que uma informação antiga deixou de estar disponível para o modelo. Isso não obriga o modelo a alucinar. Uma resposta cautelosa pode ser “não tenho mais essa informação”. <strong>Alucinação</strong> ocorre quando o modelo gera uma informação incorreta ou sem suporte no contexto. O modo de simulação acima permite comparar os dois comportamentos.</p>
+        </section>
+    </main>
+
+    <script>
+        (() => {
+            "use strict";
+
+            const MAX_TOKENS = 200;
+            const SYSTEM_TOKENS = 8;
+            let history = [];
+            let nextId = 1;
+            let lastWindowChangeCount = 0;
+            let responseState = "normal";
+
+            const contextBarFill = document.getElementById("contextBarFill");
+            const contextUsedSpan = document.getElementById("contextUsed");
+            const contextMaxSpan = document.getElementById("contextMax");
+            const contextRemainingSpan = document.getElementById("contextRemaining");
+            const systemTokensSpan = document.getElementById("systemTokens");
+            const truncationWarning = document.getElementById("truncationWarning");
+            const chatHistoryDiv = document.getElementById("chatHistory");
+            const userInput = document.getElementById("userInput");
+            const inputTokenCountSpan = document.getElementById("inputTokenCount");
+            const lastAIResponseDiv = document.getElementById("lastAIResponse");
+            const outputTokenCountSpan = document.getElementById("outputTokenCount");
+            const contextLossAlert = document.getElementById("contextLossAlert");
+            const hallucinationAlert = document.getElementById("hallucinationAlert");
+            const hallucinationMode = document.getElementById("hallucinationMode");
+            const sendBtn = document.getElementById("sendBtn");
+            const resetBtn = document.getElementById("resetBtn");
+
+            contextMaxSpan.textContent = String(MAX_TOKENS);
+            systemTokensSpan.textContent = String(SYSTEM_TOKENS);
+
+            function countTokens(text) {
+                if (!text || typeof text !== "string") return 0;
+                const trimmed = text.trim();
+                if (!trimmed) return 0;
+                return trimmed.split(/\s+/).filter(Boolean).length;
+            }
+
+            function activeMessages() {
+                return history.filter(message => message.inContext);
+            }
+
+            function getTotalContextTokens() {
+                return SYSTEM_TOKENS + activeMessages().reduce((sum, message) => sum + message.tokens, 0);
+            }
+
+            function markOldestMessagesOutOfContext() {
+                let moved = 0;
+                while (getTotalContextTokens() > MAX_TOKENS) {
+                    const oldestActive = history.find(message => message.inContext);
+                    if (!oldestActive) break;
+                    oldestActive.inContext = false;
+                    moved += 1;
+                }
+                lastWindowChangeCount += moved;
+                return moved;
+            }
+
+            function addMessage(role, content) {
+                const tokens = countTokens(content);
+                if (tokens === 0) return;
+                history.push({ id: nextId++, role, content, tokens, inContext: true });
+                markOldestMessagesOutOfContext();
+            }
+
+            function updateContextUI() {
+                const used = Math.min(MAX_TOKENS, getTotalContextTokens());
+                const remaining = Math.max(0, MAX_TOKENS - used);
+                const percent = Math.min(100, (used / MAX_TOKENS) * 100);
+                contextUsedSpan.textContent = String(used);
+                contextRemainingSpan.textContent = String(remaining);
+                contextBarFill.style.width = `${percent}%`;
+                if (percent > 90) {
+                    contextBarFill.style.background = "linear-gradient(90deg, #dc2626, #f97316)";
+                } else if (percent > 70) {
+                    contextBarFill.style.background = "linear-gradient(90deg, #eab308, #f59e0b)";
+                } else {
+                    contextBarFill.style.background = "linear-gradient(90deg, #2563eb, #38bdf8)";
+                }
+                truncationWarning.classList.toggle("hidden", lastWindowChangeCount === 0);
+            }
+
+            function createMessageElement(message) {
+                const wrapper = document.createElement("div");
+                wrapper.className = `message ${message.role} ${message.inContext ? "in-context" : "out-context"}`;
+                const bubble = document.createElement("div");
+                bubble.className = "bubble";
+                bubble.textContent = message.content;
+                const meta = document.createElement("div");
+                meta.className = "message-meta";
+                const tokenText = document.createElement("span");
+                tokenText.textContent = `🔹 ${message.tokens} tokens simulados`;
+                const tag = document.createElement("span");
+                tag.className = `context-tag ${message.inContext ? "in" : "out"}`;
+                tag.textContent = message.inContext ? "DENTRO DA JANELA" : "FORA DA JANELA DE CONTEXTO";
+                meta.appendChild(tokenText);
+                meta.appendChild(tag);
+                wrapper.appendChild(bubble);
+                wrapper.appendChild(meta);
+                return wrapper;
+            }
+
+            function renderChatHistory() {
+                chatHistoryDiv.replaceChildren();
+                if (history.length === 0) {
+                    const empty = document.createElement("div");
+                    empty.style.textAlign = "center";
+                    empty.style.color = "#64748b";
+                    empty.style.padding = "24px";
+                    empty.textContent = "Nenhuma mensagem ainda.";
+                    chatHistoryDiv.appendChild(empty);
+                    return;
+                }
+                history.forEach(message => chatHistoryDiv.appendChild(createMessageElement(message)));
+                chatHistoryDiv.scrollTop = chatHistoryDiv.scrollHeight;
+            }
+
+            function updateInputTokenCount() {
+                inputTokenCountSpan.textContent = String(countTokens(userInput.value));
+            }
+
+            function lastAssistantMessage() {
+                for (let index = history.length - 1; index >= 0; index--) {
+                    if (history[index].role === "assistant") return history[index];
+                }
+                return null;
+            }
+
+            function updateOutputPanel() {
+                const assistant = lastAssistantMessage();
+                if (assistant) {
+                    lastAIResponseDiv.textContent = assistant.content;
+                    outputTokenCountSpan.textContent = String(assistant.tokens);
+                } else {
+                    lastAIResponseDiv.textContent = "👋 Envie uma mensagem para começar.";
+                    outputTokenCountSpan.textContent = "0";
+                }
+                contextLossAlert.classList.toggle("hidden", responseState !== "context-loss");
+                hallucinationAlert.classList.toggle("hidden", responseState !== "hallucination");
+            }
+
+            function refreshUI() {
+                updateContextUI();
+                renderChatHistory();
+                updateOutputPanel();
+                updateInputTokenCount();
+            }
+
+            function normalizeText(text) {
+                return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            }
+
+            function extractName(text) {
+                const match = text.match(/(?:meu nome é|me chamo)\s+([A-Za-zÀ-ÿ'-]+)/i);
+                return match ? match[1] : null;
+            }
+
+            function extractColor(text) {
+                const normalized = normalizeText(text);
+                const colors = ["azul", "verde", "vermelho", "amarelo", "roxo", "rosa", "preto", "branco", "cinza", "laranja", "marrom", "violeta"];
+                const explicit = normalized.match(/(?:minha cor favorita e|cor favorita e|gosto de|adoro)\s+([a-z]+)/i);
+                if (explicit && colors.includes(explicit[1])) return explicit[1];
+                return null;
+            }
+
+            function findFactInMessages(extractor, onlyInContext) {
+                for (let index = history.length - 1; index >= 0; index--) {
+                    const message = history[index];
+                    if (message.role !== "user") continue;
+                    if (onlyInContext && !message.inContext) continue;
+                    const value = extractor(message.content);
+                    if (value) return value;
+                }
+                return null;
+            }
+
+            function findLostFact(extractor) {
+                for (let index = history.length - 1; index >= 0; index--) {
+                    const message = history[index];
+                    if (message.role !== "user" || message.inContext) continue;
+                    const value = extractor(message.content);
+                    if (value) return value;
+                }
+                return null;
+            }
+
+            function asksForName(text) {
+                const normalized = normalizeText(text);
+                return normalized.includes("meu nome") || normalized.includes("qual e meu nome") || normalized.includes("como me chamo");
+            }
+
+            function asksForColor(text) {
+                const normalized = normalizeText(text);
+                return normalized.includes("minha cor") || normalized.includes("cor favorita") || normalized.includes("qual cor");
+            }
+
+            function makeHallucinatedName(correctName) {
+                const options = ["Mariana", "Rafael", "Fernanda", "Carlos"];
+                return options.find(name => normalizeText(name) !== normalizeText(correctName || "")) || "Mariana";
+            }
+
+            function makeHallucinatedColor(correctColor) {
+                const options = ["verde", "vermelho", "roxo", "amarelo"];
+                return options.find(color => color !== normalizeText(correctColor || "")) || "verde";
+            }
+
+            function generateAIResponse(userMessage) {
+                responseState = "normal";
+                const activeName = findFactInMessages(extractName, true);
+                const activeColor = findFactInMessages(extractColor, true);
+                const lostName = findLostFact(extractName);
+                const lostColor = findLostFact(extractColor);
+
+                if (asksForName(userMessage)) {
+                    if (activeName) return `Seu nome é ${activeName}. Essa informação ainda está dentro da minha janela de contexto.`;
+                    if (lostName) {
+                        if (hallucinationMode.checked) {
+                            responseState = "hallucination";
+                            return `Acho que seu nome é ${makeHallucinatedName(lostName)}.`;
+                        }
+                        responseState = "context-loss";
+                        return "Não tenho mais seu nome disponível na janela de contexto atual. Prefiro não inventar.";
+                    }
+                    return "Você ainda não me informou seu nome dentro do contexto disponível.";
+                }
+
+                if (asksForColor(userMessage)) {
+                    if (activeColor) return `Sua cor favorita é ${activeColor}. Essa informação ainda está dentro da minha janela de contexto.`;
+                    if (lostColor) {
+                        if (hallucinationMode.checked) {
+                            responseState = "hallucination";
+                            return `Acho que sua cor favorita é ${makeHallucinatedColor(lostColor)}.`;
+                        }
+                        responseState = "context-loss";
+                        return "Não tenho mais sua cor favorita disponível na janela de contexto atual. Prefiro não inventar.";
+                    }
+                    return "Você ainda não me informou uma cor favorita dentro do contexto disponível.";
+                }
+
+                const name = extractName(userMessage);
+                const color = extractColor(userMessage);
+                const normalized = normalizeText(userMessage);
+                if (name || color) {
+                    const pieces = [];
+                    if (name) pieces.push(`seu nome é ${name}`);
+                    if (color) pieces.push(`sua cor favorita é ${color}`);
+                    return `Entendi que ${pieces.join(" e ")}. Vou conseguir usar essa informação enquanto a mensagem permanecer dentro da janela de contexto.`;
+                }
+                if (normalized.includes("capital") && normalized.includes("franca")) {
+                    return "A capital da França é Paris. Esta resposta ocupa espaço na janela de contexto junto com sua pergunta e com as mensagens anteriores.";
+                }
+                return "Entendi. Nesta demonstração, sua mensagem e minha resposta entram na janela de contexto. Continue conversando e observe a barra: quando o limite for alcançado, as mensagens mais antigas ficarão fora da janela.";
+            }
+
+            function handleSendMessage() {
+                const inputText = userInput.value.trim();
+                if (!inputText) { userInput.focus(); return; }
+                lastWindowChangeCount = 0;
+                addMessage("user", inputText);
+                const aiResponse = generateAIResponse(inputText);
+                addMessage("assistant", aiResponse);
+                refreshUI();
+                userInput.value = "";
+                updateInputTokenCount();
+                userInput.focus();
+            }
+
+            function resetConversation() {
+                history = [];
+                nextId = 1;
+                lastWindowChangeCount = 0;
+                responseState = "normal";
+                hallucinationMode.checked = false;
+                addMessage("assistant", "👋 Olá! Sou um simulador educacional. Informe seu nome e sua cor favorita. Depois converse até a barra se aproximar do limite e pergunte essas informações novamente.");
+                lastWindowChangeCount = 0;
+                refreshUI();
+                userInput.value = "Meu nome é Lucas e minha cor favorita é azul.";
+                updateInputTokenCount();
+                userInput.focus();
+            }
+
+            userInput.addEventListener("input", updateInputTokenCount);
+            sendBtn.addEventListener("click", handleSendMessage);
+            resetBtn.addEventListener("click", resetConversation);
+            userInput.addEventListener("keydown", event => {
+                if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                    event.preventDefault();
+                    handleSendMessage();
+                }
+            });
+            hallucinationMode.addEventListener("change", () => {
+                responseState = "normal";
+                updateOutputPanel();
+            });
+            resetConversation();
+        })();
+    </script>
+</body>
+</html>
